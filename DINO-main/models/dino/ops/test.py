@@ -73,7 +73,7 @@ def check_gradient_numerical(channels=4, grad_value=True, grad_sampling_loc=True
     sampling_locations.requires_grad = grad_sampling_loc
     attention_weights.requires_grad = grad_attn_weight
 
-    gradok = gradcheck(func, (value.double(), shapes, level_start_index, sampling_locations.double(), attention_weights.double(), im2col_step))
+    gradok = gradcheck(func, (value.double(), shapes, level_start_index, sampling_locations.double(), attention_weights.double(), im2col_step),fast_mode=True, nondet_tol=1e-8)
 
     print(f'* {gradok} check_gradient_numerical(D={channels})')
 

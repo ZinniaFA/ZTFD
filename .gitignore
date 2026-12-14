@@ -1,6 +1,47 @@
+
+# Python
 __pycache__/
 *.pyc
 *.egg-info/
+
+# IDE
 .idea/
 .vscode/
+
+# Logs
 *.log
+
+# CUDA and build files
+build/
+dist/
+*.so
+*.o
+
+# Datasets
+/MS-COCO/
+/CDFSOD-benchmark/
+
+# Pretrained model weights
+/weights/
+/DINO_models/
+/Qwen3-VL-4B-Instruct/
+*.pth
+*.pt
+*.ckpt
+*.safetensors
+
+# Experiment results
+/outputs/
+/output/
+/results/
+/checkpoints/
+/runs/
+/wandb/
+
+# Virtual environments
+.venv/
+venv/
+
+# Credentials
+.env
+.env.*
