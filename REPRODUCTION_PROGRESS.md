@@ -1,0 +1,30 @@
+# ZTFD 实验复现进度
+
+## 2026-12-14 接管基线
+
+完整读取 ZTFD_SSH_CODEX_HANDOVER.md。pwd -P、hostname、id -un、uname -s 确认服务器 3090、Linux、qiuzl、项目根路径 /home/qiuzl/lab_ztfd。git status -sb、git remote -v、git log -5 --oneline 显示 main、本地跟踪引用 origin/main 同指 a687665，origin 为 ZinniaFA/ZTFD。本次未刷新远端引用。接管前仅交接文档未跟踪。git show --stat HEAD 与交接的三文件兼容性提交吻合。
+
+默认 Python 为 base 3.14.10。显式使用 ztfd 的 Python 3.10.22 导入 torch、torchvision、MultiScaleDeformableAttention 成功，版本 2.7.1+cu118、0.22.1+cu118、CUDA runtime 11.8。python -m pip check 通过。沙箱内 torch.cuda.is_available() 为 False。宿主机 nvidia-smi 查询成功，RTX 3090 24576 MiB，已用 5662 MiB，驱动 550.54.14。当前仅核实设备和扩展导入，GPU 算子数值验证与 DINOv2 前向见历史交接。df -h /home 显示 NVMe 可用 311G。
+
+用 zipfile.ZipFile.namelist() 读取三个 ZIP 中央目录，训练和验证图像包分别有 118288、5001 条（含目录），标注包 6 条，含两份 instances JSON。项目 MS-COCO 下只有 ZIP。未全包 CRC 检查或解压。weights/dinov2_vitb14.pth 为 331M。默认 DINO_models/checkpoint0033_4scale.pth 缺失，用于外部检测器初始化；要核实其训练类别及与 base checkpoint 的关系。CLIP ViT-B/16 用于文本编码，常见用户缓存目录缺失，其他位置待核。按补充材料先用六视角模板，暂无依据下载 Qwen 或 FISH。
+
+## 协议及代码路径
+
+依据 TechnicalSupplement2027.pdf A–C、scripts/prepare_coco_fsod_splits.py、tests/test_coco_fsod_splits.py、scripts/run_dino_fsod_seed_sweep.py 及微调入口。正文 CameraReady2027.pdf 在项目未找到，公开检索未获得正文。作者公开仓库为 https://github.com/Brutcher/ZTFD 。当前核对范围为补充材料和主入口调用链，核心实现逐项审计仍待完成。
+
+1. COCO 2017 有效标注按 60 base、20 novel 划分，补充材料列出的 novel 类对应测试中的 VOC 20 类。train2017 base 用于训练，train2017 novel 每类无放回抽取 K 个框，val2017 novel 用于评估。文中同时给出按种子排列类别的公式和提交实验的明确名单，须用原始 split 核定种子的作用。划分脚本默认 K=1/2/3/5/10/30、seed=0–9、最小面积 1、排除 crowd，正式表格组合待正文核对。
+2. 从 base-trained DINO 4-scale 出发，冻结 DINOv2 ViT-B/14 和 CLIP ViT-B/16。支持框 RoIAlign、Z-Entropy 净化及 Sinkhorn 聚合形成视觉原型，六视角文本去除一个 PCA 分量后引导子原型融合。融合原型影响查询排序、初始化与分类。补充材料表 2 给出 15 个视觉子原型、900 queries、AdamW、学习率 1e-5、权重衰减 1e-4、30 epochs × 300 iterations、batch 1。
+3. 按 shot、seed 微调并在 novel_val 评估。阈值 0.001、NMS 0.5、最多保留 100 个检测。保存 COCO mAP、AP50、AP75、APs/m/l 和各 seed 结果。sweep 可汇总均值和样本标准差。
+4. sweep 默认子原型数为 10，final preset 未改成 15；分类输出默认 zhang；微调入口支持 --base-checkpoint，但 sweep 未传递该参数。正式运行前须审计分类分支和检测器初始化，避免用未验证的配置比较论文。补充材料只支持 COCO 主线。部分 COCO 入口确实导入 cdfsod_query，需解决共享加载器依赖。
+
+## 阻塞与下一项实验
+
+git log --all -- datasets 无记录，根目录缺 datasets。用 ztfd Python 执行 scripts/prepare_coco_fsod_splits.py --help 在第 10 行导入失败，ModuleNotFoundError: No module named 'datasets'。python -m pytest -q tests/test_coco_fsod_splits.py 由于环境缺 pytest 未收集测试。pytest 仅是测试运行器。未安装依赖、未生成正式 split。
+
+优先查找作者代码与数据补充包中的 datasets/coco_fsod.py 或发布的逐 seed 标注。获取原件后先通过 tiny fixture，再从已有标注 ZIP 读取 instances 做 1-shot、seed 0 数据冒烟：60/20 不交叠、20 类各一框、图像和类别引用有效、同种子 annotation ID 可重复，若有作者文件逐项比对。只需标注即可验证这一阶段。若无法取得原件，标记重建并披露候选排序、面积、crowd、随机数生成器及差异。随后核实 base 权重与分类分支，再进行单 batch 训练及微型评估。当前没有正式训练或 AP 结果。
+
+本轮只新增项目规范和本进度文件，未修改实验代码。
+
+## 2026-12-14 Codex with ChatGPT 安装
+
+依据用户指定仓库及其 skill/SKILL.md，克隆至 ~/codex-with-chatgpt，版本 0.1.3，提交 535a07d。复用 VS Code 提供的 Node.js 24.22.3，安装 Corepack、cloudflared 2026.12.0 及用户级技能，核对实际路径。corepack pnpm install 和 corepack pnpm build 成功。已保存自动配置偏好，选用免登录的临时地址。本次 corepack pnpm exec vitest run tests/mcp-integration.test.ts -t 'read_file returns hello.txt' 通过 1 项。c2c setup 多次未取得可用地址，doctor 本机检查通过。本会话无内置浏览器控制工具，待完成 ChatGPT 配对并验证从聊天中读取实际项目文件。本次为工具安装，无可比较的论文实验指标。
