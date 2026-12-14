@@ -96,6 +96,20 @@ def test_prepare_coco_fsod_splits_tiny_dataset(tmp_path: Path):
     assert len(summary["novel_category_ids"]) == 20
     assert len(summary["base_category_ids"]) == 1
     assert (ann_dir / "base_train.json").exists()
+    assert (ann_dir / "base_val.json").exists()
+
+    base_val = json.loads(
+        (ann_dir / "base_val.json").read_text(
+            encoding="utf-8"
+        )
+    )
+
+    assert len(base_val["categories"]) == 1
+    assert len(base_val["annotations"]) == 2
+    assert all(
+        ann["category_id"] == 21
+        for ann in base_val["annotations"]
+    )
     assert (ann_dir / "novel_val.json").exists()
     support = json.loads((ann_dir / "novel_1_shot_seed0.json").read_text(encoding="utf-8"))
     assert len(support["annotations"]) == 20

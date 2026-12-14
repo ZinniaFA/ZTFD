@@ -167,7 +167,18 @@ def prepare_coco_fsod_splits(
         if ann["category_id"] in base_set
         and valid_annotation(ann, min_area, keep_crowd)
     ]
+    # Base validation annotations.
+    base_val_annotations = [
+        ann
+        for ann in val_data["annotations"]
+        if ann["category_id"] in base_set
+    ]
 
+    base_val = build_payload(
+        val_data,
+        base_ids,
+        base_val_annotations,
+    )
     # Preserve novel validation crowd annotations
     # for COCO evaluation semantics.
     novel_val_annotations = [
@@ -213,6 +224,11 @@ def prepare_coco_fsod_splits(
     write_json(
         ann_dir / "base_train.json",
         base_train,
+    )
+
+    write_json(
+        ann_dir / "base_val.json",
+        base_val,
     )
 
     write_json(
@@ -278,6 +294,10 @@ def prepare_coco_fsod_splits(
         "base_train": {
             "num_images": len(base_train["images"]),
             "num_annotations": len(base_annotations),
+        },
+        "base_val": {
+            "num_images": len(base_val["images"]),
+            "num_annotations": len(base_val_annotations),
         },
         "novel_val": {
             "num_images": len(novel_val["images"]),
