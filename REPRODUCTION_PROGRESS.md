@@ -82,3 +82,42 @@ git log --all -- datasets 无记录，根目录缺 datasets。用 ztfd Python �
 6. 开展单 batch 训练及小规模评估测试。
 
 目前尚无正式模型训练结果及 AP 指标。
+## 2026-12-14 Base 验证集补充
+
+### 代码修改
+
+- 修改 datasets/coco_fsod.py，新增 base_val.json 生成逻辑。
+- 补充 tests/test_coco_fsod_splits.py 中的 Base 验证集测试。
+- 代码已同步至实验室服务器。
+
+### 服务器实际运行结果
+
+- Base 类别：60。
+- Novel 类别：20。
+- Base 训练集：98458 张图片，364445 个标注框。
+- Base 验证集：4167 张图片，15831 个标注框。
+- Novel 验证集：4031 张图片，20950 个标注框。
+- Novel 1-shot seed 0 支持集：20 张图片，20 个标注框。
+
+四个数据划分文件均已成功生成。
+
+### 当前状态
+
+COCO 数据划分重建流程已跑通，当前采用 fixed_voc20 协议，尚未确认与作者原始 split 完全一致。
+
+进入模型权重准备阶段，优先检查 CLIP ViT-B/16 依赖与权重，同时核实 DINO 4-scale 初始化权重及 Base 训练协议。
+
+目前尚未开始正式模型训练，暂无 AP 实验结果。
+## 2026-12-14 CLIP 模型权重准备
+
+- OpenCLIP 依赖导入成功，无需重新安装。
+- 服务器访问 Hugging Face 失败，采用本地下载、SSH 上传的方式准备权重。
+- 权重路径：`openclip/vit_base_patch16_clip_224.openai/open_clip_pytorch_model.bin`。
+- CLIP ViT-B/16 模型成功加载。
+- CPU 文本特征提取测试通过，输出维度为 torch.Size([3, 512])。
+- 特征维度及有限数值检查通过。
+- .gitignore 新增 /openclip/ 忽略规则，模型权重不参与 Git 版本管理。
+
+当前 DINOv2 和 CLIP 权重均已准备并完成基础功能验证。
+
+下一步：核实 DINO 4-scale 初始化权重及 Base 训练协议。

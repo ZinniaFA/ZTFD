@@ -45,3 +45,6 @@ venv/
 # Credentials
 .env
 .env.*
+
+# OpenCLIP model weights
+/openclip/
