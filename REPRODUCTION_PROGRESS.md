@@ -28,3 +28,57 @@ git log --all -- datasets 无记录，根目录缺 datasets。用 ztfd Python �
 ## 2026-12-14 Codex with ChatGPT 安装
 
 依据用户指定仓库及其 skill/SKILL.md，克隆至 ~/codex-with-chatgpt，版本 0.1.3，提交 535a07d。复用 VS Code 提供的 Node.js 24.22.3，安装 Corepack、cloudflared 2026.12.0 及用户级技能，核对实际路径。corepack pnpm install 和 corepack pnpm build 成功。已保存自动配置偏好，选用免登录的临时地址。本次 corepack pnpm exec vitest run tests/mcp-integration.test.ts -t 'read_file returns hello.txt' 通过 1 项。c2c setup 多次未取得可用地址，doctor 本机检查通过。本会话无内置浏览器控制工具，待完成 ChatGPT 配对并验证从聊天中读取实际项目文件。本次为工具安装，无可比较的论文实验指标。
+
+## 2026-12-14 COCO 数据准备及划分模块重建
+
+### 开发方式调整
+
+当前采用 ChatGPT 辅助代码分析与编写、本地 VSCode 修改代码、GitHub 同步、实验室 Remote-SSH 服务器运行实验的开发模式。
+
+### 环境与数据检查
+
+- 本地及服务器此前确认同步至 commit c6601d5。
+- Python 3.10.22、PyTorch 2.7.1+cu118、CUDA 11.8。
+- RTX 3090 GPU 可正常识别。
+- 先导入 torch 后，MultiScaleDeformableAttention 成功导入。
+- MS-COCO 2017 下载及解压完成。
+- train2017 共 118287 张图片，val2017 共 5000 张图片。
+- 原始 instances 标注文件均存在。
+- 数据解压后 /home 剩余空间为 268G。
+
+### 代码修改
+
+新增 datasets/__init__.py 和 datasets/coco_fsod.py。
+
+由于作者公开仓库缺少自定义 COCO FSOD 数据划分模块，依据作者现有脚本及单元测试进行最小功能重建。
+
+本地单元测试结果：2 passed in 0.08s。
+
+### 服务器实测结果
+
+执行 scripts/prepare_coco_fsod_splits.py，参数为 --coco-root MS-COCO --shots 1 --seeds 0。
+
+- Base 类别：60。
+- Novel 类别：20。
+- Base 训练集：98458 张图片，364445 个标注框。
+- Novel 验证集：4031 张图片，20950 个标注框。
+- Novel 1-shot seed 0 支持集：20 张图片，20 个标注框。
+
+当前实现标识：reconstructed_voc20_v1。
+
+类别划分采用 fixed_voc20，采样采用 sorted_ids_random_sample。
+
+### 实验可比性
+
+当前数据划分模块属于自行重建实现，不是作者原始实现。尚未核对作者实际 split 文件，暂不将生成结果视为严格复现。
+
+### 后续任务
+
+1. 验证生成标注文件的类别、图片引用和每类标注数量。
+2. 验证同一随机种子的采样结果可重复。
+3. 核实 DINO base 权重来源及初始化协议。
+4. 准备 CLIP 文本编码器权重。
+5. 检查模型训练入口及其他缺失的数据加载模块。
+6. 开展单 batch 训练及小规模评估测试。
+
+目前尚无正式模型训练结果及 AP 指标。
