@@ -113,6 +113,7 @@ class Backbone(BackboneBase):
                  dilation: bool,
                  return_interm_indices:list,
                  batch_norm=FrozenBatchNorm2d,
+                 backbone_weights=None,
                  ):
         if name in ['resnet18', 'resnet34', 'resnet50', 'resnet101']:
             backbone = getattr(torchvision.models, name)(
@@ -120,6 +121,28 @@ class Backbone(BackboneBase):
                 pretrained=False, norm_layer=batch_norm)
         else:
             raise NotImplementedError("Why you can get here with name {}".format(name))
+        # Optional local ImageNet backbone initialization.
+        if backbone_weights:
+            if not os.path.isfile(backbone_weights):
+                raise FileNotFoundError(
+                    f"Backbone weights not found: {backbone_weights}"
+                )
+
+            state_dict = torch.load(
+                backbone_weights,
+                map_location="cpu",
+                weights_only=True,
+            )
+
+            backbone.load_state_dict(
+                state_dict,
+                strict=True,
+            )
+
+            print(
+                f"[Backbone] Loaded pretrained weights: "
+                f"{backbone_weights}"
+            )
         # num_channels = 512 if name in ('resnet18', 'resnet34') else 2048
         assert name not in ('resnet18', 'resnet34'), "Only resnet50 and resnet101 are available."
         assert return_interm_indices in [[0,1,2,3], [1,2,3], [3]]
@@ -165,9 +188,16 @@ def build_backbone(args):
     use_checkpoint = getattr(args, 'use_checkpoint', False)
 
     if args.backbone in ['resnet50', 'resnet101']:
-        backbone = Backbone(args.backbone, train_backbone, args.dilation,   
-                                return_interm_indices,   
-                                batch_norm=FrozenBatchNorm2d)
+        backbone = Backbone(
+            args.backbone,
+            train_backbone,
+            args.dilation,
+            return_interm_indices,
+            batch_norm=FrozenBatchNorm2d,
+            backbone_weights=getattr(
+                args, "backbone_weights", None
+            ),
+        )
         bb_num_channels = backbone.num_channels
     elif args.backbone in ['swin_T_224_1k', 'swin_B_224_22k', 'swin_B_384_22k', 'swin_L_224_22k', 'swin_L_384_22k']:
         pretrain_img_size = int(args.backbone.split('_')[-2])

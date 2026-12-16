@@ -23,6 +23,10 @@ lr_drop_list = [33, 45]
 modelname = 'dino'
 frozen_weights = None
 backbone = 'resnet50'
+
+# Optional local ImageNet pretrained backbone.
+backbone_weights = None
+
 use_checkpoint = False
 
 dilation = False
