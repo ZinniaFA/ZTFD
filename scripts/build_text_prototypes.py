@@ -5,10 +5,11 @@ from pathlib import Path
 
 import torch
 
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
-
+from datasets.cdfsod_support import CDFSODSupportSet
 from models.prototypes.text_prototype import (
     InstanceDescriptions,
     QwenVLDescriptionGenerator,
@@ -157,8 +158,6 @@ def generate_descriptions(args: argparse.Namespace, dataset_root: Path):
         return apply_description_style(
             records, args.description_style
         )
-
-    from datasets.cdfsod_support import CDFSODSupportSet
 
     support = CDFSODSupportSet(
         str(dataset_root), split=args.split
