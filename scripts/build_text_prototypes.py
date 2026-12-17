@@ -9,7 +9,6 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from datasets.cdfsod_support import CDFSODSupportSet
 from models.prototypes.text_prototype import (
     InstanceDescriptions,
     QwenVLDescriptionGenerator,
@@ -152,10 +151,18 @@ def main() -> None:
 
 def generate_descriptions(args: argparse.Namespace, dataset_root: Path):
     if args.source == "category":
-        records = build_cdfsod_category_records(str(dataset_root), split=args.split)
-        return apply_description_style(records, args.description_style)
+        records = build_cdfsod_category_records(
+            str(dataset_root), split=args.split
+        )
+        return apply_description_style(
+            records, args.description_style
+        )
 
-    support = CDFSODSupportSet(str(dataset_root), split=args.split)
+    from datasets.cdfsod_support import CDFSODSupportSet
+
+    support = CDFSODSupportSet(
+        str(dataset_root), split=args.split
+    )
     generator = None
     if not args.skip_vlm and args.description_style == "six_view":
         generator = QwenVLDescriptionGenerator(
