@@ -273,3 +273,66 @@ scripts/smoke_test_dino_base.py 为临时训练验证脚本，后续复用进行
 根据作者确认的实验协议，后续直接使用官方完整 DINO 权重进行 Novel Few-Shot 适配。
 
 下一阶段使用作者原始数据划分和 zentropy_z5 配置，首先构建 1-shot、seed2 的视觉及文本原型，随后开展小样本微调及评估。
+## 2026-12-17 首组 ZTFD 完整复现实验成功
+
+### 实验配置
+
+- Dataset: MS-COCO
+- Shot: 1
+- Seed: 2
+- Variant: zentropy_z5
+- Initialization: official DINO checkpoint0033_4scale.pth
+- Novel classes: 20
+- Support images: 20
+- Support annotations: 20
+- Visual subprototypes: 15
+- Epochs: 30
+- Iterations per epoch: 300
+- Batch size: 1
+- Learning rate: 1e-5
+- PGCL weight: 0.1
+- Classification output: zhang
+- Text source: category
+- GPU: RTX 3090 24GB
+
+### 实验结果
+
+| Metric | Result |
+|---|---:|
+| mAP | 14.108956 |
+| AP50 | 19.779381 |
+| AP75 | 14.835528 |
+| AP Small | 2.311130 |
+| AP Medium | 10.406894 |
+| AP Large | 23.091550 |
+| AR@100 | 27.3 |
+
+Final training loss: 0.096061
+
+Evaluation images: 4031
+
+Predictions: 403100
+
+### 实验结论
+
+作者原始数据处理模块已恢复。视觉原型、文本原型、Novel 小样本训练以及 COCO Novel 评估全部成功运行。
+
+视觉、文本原型与训练数据的类别 ID 顺序完全一致，原型数值检查通过。
+
+官方 DINO 检测器此前在完整 COCO val2017 上的 AP 为50.8。
+
+首组 ZTFD 实验 mAP 为14.11。论文主实验1-shot的10 Seed平均 mAP 为16.2，目前尚未获得作者相同 Seed 和相同配置下的原始结果，因此暂不判定精度复现是否达标。
+
+### 实验输出
+
+outputs/ztfd_1shot_seed2/
+
+保留正式训练权重、视觉及文本原型、预测结果和实验汇总文件。
+
+### 下一阶段
+
+1. 确认作者同配置、同 Seed 的实验结果。
+2. 检查并清理已废弃的 Base 训练输出。
+3. 运行 without_zentropy 对照实验。
+4. 开展多 Shot、多 Seed 主实验。
+5. 汇总复现精度并与论文比较。
