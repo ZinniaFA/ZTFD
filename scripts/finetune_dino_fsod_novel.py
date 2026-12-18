@@ -1,8 +1,10 @@
 import argparse
 import json
+import random
 import sys
 from pathlib import Path
 
+import numpy as np
 import torch
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -65,10 +67,22 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     return parser.parse_args()
 
+def set_random_seed(seed: int) -> None:
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
 
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+
+    print(f"Training random seed: {seed}", flush=True)
 def main() -> None:
     args = parse_args()
     apply_ablation_preset(args)
+    set_random_seed(args.seed)
     coco_root = resolve_project_path(args.coco_root)
     dino_checkpoint = resolve_default_dino_checkpoint(args)
     prototype_bank = SeededNovelPrototypeBank(
