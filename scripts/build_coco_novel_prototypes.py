@@ -35,6 +35,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--zentropy-instance-weight", type=float, default=0.30)
     parser.add_argument("--zentropy-redundancy-strength", type=float, default=0.25)
     parser.add_argument("--masked-zentropy-alpha", type=float, default=None)
+    parser.add_argument("--glsp-strength", type=float, default=None)
     parser.add_argument("--description-style", choices=["six_view", "class_name"], default="six_view")
     parser.add_argument("--pca-components", type=int, default=1)
     parser.add_argument("--disable-global-decentering", action="store_true")
@@ -46,14 +47,19 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     coco_root = resolve_project_path(args.coco_root)
+    glsp = args.glsp_strength is not None
+    if glsp and (args.visual_output_dir == "outputs/visual_prototypes" or
+                 args.text_output_dir == "outputs/text_prototypes"):
+        raise ValueError("Choose separate visual and text output directories for GLSP")
     for shot in args.shots:
         for seed in args.seeds:
             support_name = f"novel_{shot}_shot_seed{seed}"
             support_path = coco_root / "annotations" / f"{support_name}.json"
             if not support_path.exists():
                 raise FileNotFoundError(f"Support split not found: {support_path}")
-            temp_path = coco_root / "annotations" / f"{shot}_shot.json"
-            shutil.copyfile(support_path, temp_path)
+            if not glsp:
+                temp_path = coco_root / "annotations" / f"{shot}_shot.json"
+                shutil.copyfile(support_path, temp_path)
             visual_output = resolve_project_path(args.visual_output_dir) / f"MS-COCO_novel_{shot}shot_seed{seed}_visual_prototypes.pt"
             text_output = resolve_project_path(args.text_output_dir) / f"MS-COCO_novel_{shot}shot_seed{seed}_text_prototypes.pt"
             run_python(
@@ -101,6 +107,7 @@ def main() -> None:
                     if args.masked_zentropy_alpha is not None
                     else []
                 )
+                + (["--split", support_name, "--glsp-strength", str(args.glsp_strength)] if glsp else [])
                 + (["--device", args.device] if args.device else [])
             )
             build_text_prototype(
@@ -112,6 +119,7 @@ def main() -> None:
                 pca_components=args.pca_components,
                 use_global_decentering=not args.disable_global_decentering,
                 skip_vlm=args.skip_vlm,
+                support_name=support_name if glsp else None,
             )
 
 
@@ -130,13 +138,14 @@ def build_text_prototype(
     pca_components: int,
     use_global_decentering: bool,
     skip_vlm: bool,
+    support_name: str | None = None,
 ) -> None:
     command = [
         "scripts/build_text_prototypes.py",
         "--dataset-root",
         str(coco_root),
         "--split",
-        f"{shot}_shot",
+        support_name or f"{shot}_shot",
         "--source",
         source,
         "--description-style",
@@ -146,6 +155,11 @@ def build_text_prototype(
         "--output",
         str(output),
     ]
+    if support_name is not None:
+        command.extend([
+            "--description-cache", str(output.with_suffix(".descriptions.json")),
+            "--description-report", str(output.with_suffix(".report.json")),
+        ])
     if not use_global_decentering:
         command.append("--disable-global-decentering")
     if skip_vlm:

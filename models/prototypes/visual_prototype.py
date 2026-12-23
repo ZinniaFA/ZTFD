@@ -516,6 +516,9 @@ def build_masked_zentropy_instance_vectors(
     vectors = weighted_features.sum(dim=(2, 3)) / mask_weights.sum(dim=(2, 3)).clamp_min(1.0)
     quality = build_masked_patch_quality(feature_map, masks, boxes, image_size)
     debug = {
+        # The purifier reports pre-blend weights. Keep the actual masked
+        # pooling weights below so local and global features use the same alpha.
+        **zentropy_debug,
         "patch_masks": masks.detach(),
         "masked_zentropy_features": patch_features.detach(),
         "masked_zentropy_attention": patch_attention.detach(),
@@ -527,7 +530,6 @@ def build_masked_zentropy_instance_vectors(
             device=feature_map.device,
             dtype=feature_map.dtype,
         ),
-        **zentropy_debug,
     }
     return vectors, quality, debug
 

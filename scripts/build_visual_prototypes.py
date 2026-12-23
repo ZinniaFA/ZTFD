@@ -11,6 +11,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from models.glsp import GRID, pool_regions, refine_subprototypes
 from models.prototypes.visual_prototype import PROTOTYPE_METHODS, VisualPrototypeModule
 
 
@@ -37,6 +38,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--zentropy-instance-weight", type=float, default=0.30)
     parser.add_argument("--zentropy-redundancy-strength", type=float, default=0.25)
     parser.add_argument("--masked-zentropy-alpha", type=float, default=None)
+    parser.add_argument("--glsp-strength", type=float, default=None)
     parser.add_argument("--output", default=None)
     parser.add_argument("--summary-output", default=None)
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
@@ -51,6 +53,12 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+    if args.glsp_strength is not None:
+        if args.prototype_method != "masked_zentropy" or not 0 <= args.glsp_strength <= 1:
+            raise ValueError("GLSP requires masked_zentropy and strength in [0, 1]")
+        if not args.output:
+            raise ValueError("Specify a separate --output for GLSP")
+        args.summary_output = args.summary_output or str(Path(args.output).with_suffix(".json"))
     dataset_root = _resolve_project_path(args.dataset_root)
     weights_path = _resolve_project_path(args.weights_path)
     dinov2_repo_dir = _resolve_project_path(args.dinov2_repo_dir)
@@ -90,7 +98,7 @@ def main() -> None:
         zentropy_instance_weight=args.zentropy_instance_weight,
         zentropy_redundancy_strength=args.zentropy_redundancy_strength,
         masked_zentropy_alpha=args.masked_zentropy_alpha,
-        return_debug=False,
+        return_debug=args.glsp_strength is not None,
     ).to(args.device)
     module.eval()
 
@@ -102,12 +110,15 @@ def main() -> None:
             labels=labels,
             device=args.device,
             batch_size=args.batch_size,
+            glsp_strength=args.glsp_strength,
         )
 
+    metadata = {"glsp": builder_debug["glsp"]} if "glsp" in builder_debug else {}
     prototype_output.parent.mkdir(parents=True, exist_ok=True)
     torch.save(
         {
             "prototypes": prototypes.detach().cpu(),
+            **metadata,
             "class_ids": class_ids.detach().cpu(),
             "role_subprototypes": builder_debug["role_subprototypes"].detach().cpu(),
             "role_weights": builder_debug["role_weights"].detach().cpu(),
@@ -129,6 +140,7 @@ def main() -> None:
     )
 
     result = {
+        **metadata,
         "dataset": domain,
         "shot": args.shot,
         "split": args.split or f"{args.shot}_shot",
@@ -188,11 +200,13 @@ def build_prototypes_in_batches(
     labels: torch.Tensor,
     device: str,
     batch_size: int,
+    glsp_strength: float | None = None,
 ):
     if batch_size <= 0:
         raise ValueError("batch_size must be positive")
 
     instance_vectors = []
+    regions = []
     instance_labels = []
     quality_values = {"area_ratio": [], "concentration": [], "detail": []}
     batch_summaries = []
@@ -204,7 +218,16 @@ def build_prototypes_in_batches(
         batch_boxes = boxes[start:end].to(device)
         batch_labels = labels[start:end].to(device)
 
-        vectors, quality, _ = module.extract_instance_vectors(batch_images, batch_boxes, batch_labels)
+        vectors, quality, debug = module.extract_instance_vectors(batch_images, batch_boxes, batch_labels)
+        if glsp_strength is not None:
+            # The baseline already computes these crops and weights. Pool before
+            # moving on to the next batch, so no full support feature bank is kept.
+            crops = debug["masked_zentropy_features"].float().cpu().numpy()
+            valid = debug["masked_zentropy_valid_mask"][:, 0].cpu().numpy()
+            weights = debug["effective_channel_weights"].float().cpu().numpy()
+            regions.extend(pool_regions(*values) for values in zip(crops, valid, weights))
+            del crops, valid, weights
+        del debug
         instance_vectors.append(vectors.detach().cpu())
         instance_labels.append(batch_labels.detach().cpu())
         for key, value in quality.items():
@@ -231,6 +254,21 @@ def build_prototypes_in_batches(
         all_labels,
         all_quality,
     )
+    if glsp_strength is not None:
+        centers = builder_debug["role_subprototypes"]
+        refined, stats = refine_subprototypes(
+            centers.float().numpy(), class_ids.numpy(), all_labels.numpy(), regions, glsp_strength
+        )
+        roles = torch.from_numpy(refined).to(centers.dtype)
+        # Preserve the baseline exactly for classes with no usable local evidence.
+        changed = torch.tensor([item["refined_slots"] > 0 for item in stats])
+        pooled = (builder_debug["role_weights"].unsqueeze(-1) * roles).sum(dim=1)
+        prototypes[changed] = torch.nn.functional.normalize(pooled[changed], dim=-1)
+        builder_debug.update(
+            role_subprototypes=roles,
+            subprototype_type="glsp",
+            glsp={"strength": glsp_strength, "grid": GRID, "classes": stats},
+        )
     batch_summaries.append(
         {
             "role_subprototypes_shape": list(builder_debug["role_subprototypes"].shape),

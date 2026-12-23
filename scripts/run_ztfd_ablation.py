@@ -3,7 +3,7 @@ import csv
 import json
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 
@@ -34,6 +34,7 @@ class AblationVariant:
     subprototype_epochs: int | None = None
     subprototype_momentum: float | None = None
     subprototype_temperature: float | None = None
+    glsp_strength: float | None = None
 
 
 FINAL_ZTFD_KWARGS = {
@@ -229,6 +230,11 @@ VARIANTS = {
 }
 
 
+# Keep GLSP opt-in, including when the legacy runner enumerates all variants.
+GLSP = replace(ZENTROPY_SWEEP_VARIANTS["zentropy_z5"], name="glsp",
+               num_subprototypes=15, glsp_strength=0.5)
+
+
 VARIANT_GROUPS = {
     "final_ablation": [
         "full_ztfd",
@@ -287,7 +293,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--coco-root", default="MS-COCO")
     parser.add_argument("--shot", type=int, default=5)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--variants", nargs="+", default=None, choices=sorted(VARIANTS))
+    parser.add_argument("--variants", nargs="+", default=None, choices=sorted([*VARIANTS, GLSP.name]))
     parser.add_argument("--variant-group", choices=sorted(VARIANT_GROUPS), default=None)
     parser.add_argument("--text-source", choices=["category", "support_crops"], default="category")
     parser.add_argument("--skip-vlm", action="store_true")
@@ -312,7 +318,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--nms-threshold", type=float, default=0.5)
     parser.add_argument("--topk", type=int, default=100)
     parser.add_argument("--max-images", type=int, default=None)
-    parser.add_argument("--output-root", default="outputs/ztfd_ablation_5shot_seed0")
+    parser.add_argument("--output-root", default=None)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--skip-prepare", action="store_true")
     parser.add_argument("--skip-prototypes", action="store_true")
@@ -324,7 +330,15 @@ def parse_args() -> argparse.Namespace:
         help="Reuse existing prototypes, checkpoints, and evaluation summaries when they are present.",
     )
     parser.add_argument("--dry-run", action="store_true")
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.variants and GLSP.name in args.variants:
+        if args.variants != [GLSP.name] or args.variant_group:
+            parser.error("Run --variants glsp separately to isolate experimental outputs")
+        args.skip_prepare = True  # Only read the existing per-seed split.
+        args.output_root = args.output_root or f"outputs/innovations/{args.shot}shot_seed{args.seed}"
+    elif args.output_root is None:
+        args.output_root = "outputs/ztfd_ablation_5shot_seed0"
+    return args
 
 
 def main() -> None:
@@ -346,7 +360,7 @@ def main() -> None:
     selected_variants = resolve_variants(args)
     results = []
     for variant_name in selected_variants:
-        variant = VARIANTS[variant_name]
+        variant = GLSP if variant_name == GLSP.name else VARIANTS[variant_name]
         variant_dirs = make_variant_dirs(output_root, variant.name)
 
         if not args.skip_prototypes and not should_skip_prototypes(args, variant_dirs):
@@ -378,7 +392,8 @@ def main() -> None:
                 )
 
     if results and not args.dry_run:
-        write_summary(output_root, args, results)
+        summary_root = output_root / GLSP.name if selected_variants == [GLSP.name] else output_root
+        write_summary(summary_root, args, results)
 
 
 def make_variant_dirs(output_root: Path, variant_name: str) -> dict[str, Path]:
@@ -501,6 +516,8 @@ def build_prototypes(args: argparse.Namespace, variant: AblationVariant, dirs: d
         command.append("--disable-global-decentering")
     if variant.masked_zentropy_alpha is not None:
         command.extend(["--masked-zentropy-alpha", str(variant.masked_zentropy_alpha)])
+    if variant.glsp_strength is not None:
+        command.extend(["--glsp-strength", str(variant.glsp_strength)])
     if args.skip_vlm:
         command.append("--skip-vlm")
     run_command(command, dry_run=dry_run)

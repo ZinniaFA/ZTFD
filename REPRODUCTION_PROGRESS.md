@@ -485,3 +485,12 @@ ChatGPT 负责论文分析、代码方案、创新点设计、实验设计及结
 此前关于 Codex 安装和连接的内容仅作为历史记录，不再作为当前项目操作规范。
 
 现行工作规范见 AGENTS.md，项目交接说明见更新后的 ZTFD_PROJECT_HANDOVER.md。
+
+## 2026-12-23 创新点一 GLSP 开发记录
+
+- 在 `feature/glsp` 上以 `4637f2d` 为起点。与交接记录中 `1f88e2a` 相比，仅文档不同。原有 80 组基线结果未动。
+- `models/glsp.py` 实现有效区域池化和按类别自适应融合。`models/prototypes/visual_prototype.py` 修正调试字典中通道权重的覆盖顺序，使其反映真实池化权重。未改变原有全局向量计算。
+- 更新 `scripts/build_visual_prototypes.py`、`scripts/build_coco_novel_prototypes.py` 和 `scripts/run_ztfd_ablation.py`。新变体复用 zentropy_z5，15 个子原型，4×4 网格，初始强度 0.5。输出路径为 `outputs/innovations/{shot}shot_seed{seed}/glsp/`。
+- 独立检查环境执行 `python -B -m unittest discover -s tests -p test_glsp.py -v`，5 项通过，1 项因缺少 PyTorch 跳过。未改动服务器环境。
+- 执行 `python -B scripts/run_ztfd_ablation.py --variants glsp --shot 1 --seed 0 --dry-run`，检查两层原型命令和输出路径。核对 4 种 shot × 10 个 seed 的路径以及原有 zentropy_z5、without_zentropy 的预演命令。模拟张量测试确认四种 shot 下输出均为 [20, 15, 768]，结果有限且归一化。上述检查均未执行真实训练或评估。
+- 下一步见 `GLSP.md`。先在服务器 ztfd 环境运行全部测试并构建 1-shot Seed 0 原型。尚无 GLSP 检测精度结论。
