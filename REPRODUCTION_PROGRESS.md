@@ -485,3 +485,9 @@ ChatGPT 负责论文分析、代码方案、创新点设计、实验设计及结
 此前关于 Codex 安装和连接的内容仅作为历史记录，不再作为当前项目操作规范。
 
 现行工作规范见 AGENTS.md，项目交接说明见更新后的 ZTFD_PROJECT_HANDOVER.md。
+
+## 2026-12-24 创新方案记录迁移
+
+将 [创新点失败案例.md](./创新点失败案例.md) 集中到 main，更新 AGENTS.md 和 ZTFD_PROJECT_HANDOVER.md。GLSP 已停止，PHNR 独立开发。本次只整理文档，未重新训练或评估。
+
+[2026-12-14 早期复现排查记录](https://github.com/ZinniaFA/ZTFD/blob/20516cd6de505a9574f6ac4baf6f6cb7781d97a6/REPRODUCTION_PROGRESS.md) 保留当时的数据缺失、算子验证与协议核查细节。后续已恢复作者数据划分代码，现状以本文件后续日期的实测记录和项目交接说明为准。
