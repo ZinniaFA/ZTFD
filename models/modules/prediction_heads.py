@@ -65,6 +65,7 @@ class DualPrototypePredictionHead(nn.Module):
         pred_boxes = self.box_head(box_features).sigmoid()
 
         debug_info = {
+            "phnr_similarity": zhang_logits_fg * self.temperature,
             "class_logits_zhang": zhang_class_logits.detach(),
             "class_logits_ours": class_logits.detach(),
             "logits_fg_zhang": zhang_logits_fg.detach(),

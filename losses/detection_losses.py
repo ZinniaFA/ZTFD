@@ -8,7 +8,7 @@ from .box_ops import box_cxcywh_to_xyxy, generalized_box_iou
 from .matcher import HungarianMatcher
 from .prototype_contrastive import PrototypeGuidedContrastiveLoss
 from .query_subprototype_alignment import QuerySubprototypeAlignmentLoss
-
+from .phnr_loss import PHNRLoss
 
 class DetectionCriterion(nn.Module):
     """DETR-style detection criterion plus relational alignment loss."""
@@ -31,6 +31,10 @@ class DetectionCriterion(nn.Module):
         pgcl_temperature: float = 0.2,
         query_subproto_align_temperature: float = 0.2,
         eos_coef: float = 0.1,
+        loss_phnr_weight: float = 0.0,
+        phnr_topk: int = 3,
+        phnr_margin_min: float = 0.02,
+        phnr_margin_max: float = 0.10,
     ) -> None:
         super().__init__()
         self.matcher = matcher
@@ -40,6 +44,16 @@ class DetectionCriterion(nn.Module):
         self.loss_rel_weight = loss_rel_weight
         self.loss_objectness_weight = loss_objectness_weight
         self.loss_pgcl_weight = loss_pgcl_weight
+        if loss_phnr_weight < 0:
+            raise ValueError("PHNR weight must be non-negative")
+
+        self.loss_phnr_weight = loss_phnr_weight
+
+        self.phnr = PHNRLoss(
+            topk=phnr_topk,
+            margin_min=phnr_margin_min,
+            margin_max=phnr_margin_max,
+        )
         self.loss_query_subproto_align_weight = loss_query_subproto_align_weight
         if loss_cls_type not in {"ce", "sigmoid_focal"}:
             raise ValueError("loss_cls_type must be 'ce' or 'sigmoid_focal'")
@@ -103,6 +117,34 @@ class DetectionCriterion(nn.Module):
             )
         else:
             loss_query_subproto_align = pred_logits.sum() * 0.0
+                # PHNR: prototype-guided hard negative ranking.
+        if self.loss_phnr_weight > 0:
+
+            similarities = outputs.get(
+                "debug_info", {}
+            ).get("phnr_similarity")
+
+            if similarities is None:
+                raise RuntimeError(
+                    "PHNR enabled but phnr_similarity is missing"
+                )
+
+            if torch.is_grad_enabled() and not similarities.requires_grad:
+                raise RuntimeError(
+                    "PHNR similarity has no gradient"
+                )
+
+            loss_phnr, phnr_pairs, phnr_active_pairs = self.phnr(
+                similarities=similarities,
+                pred_boxes=pred_boxes,
+                targets=targets,
+                indices=indices,
+            )
+
+        else:
+            loss_phnr = pred_logits.new_zeros(())
+            phnr_pairs = pred_logits.new_zeros(())
+            phnr_active_pairs = pred_logits.new_zeros(())
 
         loss_total = (
             self.loss_cls_weight * loss_cls
@@ -124,6 +166,7 @@ class DetectionCriterion(nn.Module):
             + self.loss_objectness_weight * loss_objectness
             + self.loss_pgcl_weight * loss_pgcl
             + self.loss_query_subproto_align_weight * loss_query_subproto_align
+            + self.loss_phnr_weight * loss_phnr
         )
         return {
             "loss_total": loss_total,
@@ -139,6 +182,12 @@ class DetectionCriterion(nn.Module):
             "loss_rel": loss_rel.detach(),
             "loss_objectness": loss_objectness.detach(),
             "loss_pgcl": loss_pgcl.detach(),
+            "loss_phnr": loss_phnr.detach(),
+            "phnr_pairs": phnr_pairs.detach(),
+            "phnr_active_pairs": phnr_active_pairs.detach(),
+            "phnr_weighted": (
+                self.loss_phnr_weight * loss_phnr.detach()
+            ),
             "loss_query_subproto_align": loss_query_subproto_align.detach(),
         }
 

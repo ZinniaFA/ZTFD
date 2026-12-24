@@ -34,6 +34,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--batch-size", type=int, default=1)
     parser.add_argument("--lr", type=float, default=1e-5)
     parser.add_argument("--loss-pgcl-weight", type=float, default=1.0)
+    parser.add_argument("--loss-phnr-weight", type=float, default=0.0)
+    parser.add_argument("--phnr-topk", type=int, default=3)
+    parser.add_argument("--phnr-margin-min", type=float, default=0.02)
+    parser.add_argument("--phnr-margin-max", type=float, default=0.10)
     parser.add_argument("--loss-query-subproto-align-weight", type=float, default=0.0)
     parser.add_argument("--loss-cls-type", choices=["ce", "sigmoid_focal"], default="ce")
     parser.add_argument("--loss-aux-weight", type=float, default=1.0)
@@ -136,6 +140,10 @@ def main() -> None:
         loss_rel_weight=0.0,
         loss_objectness_weight=1.0,
         loss_pgcl_weight=args.loss_pgcl_weight,
+        loss_phnr_weight=args.loss_phnr_weight,
+        phnr_topk=args.phnr_topk,
+        phnr_margin_min=args.phnr_margin_min,
+        phnr_margin_max=args.phnr_margin_max,
         loss_query_subproto_align_weight=args.loss_query_subproto_align_weight,
         loss_cls_type=args.loss_cls_type,
         loss_aux_weight=args.loss_aux_weight,
