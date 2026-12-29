@@ -24,6 +24,7 @@ from scripts.evaluate_dino_fsod_coco import (
 from scripts.evaluate_cdfsod_nap import predictions_to_coco, batched_class_nms
 
 LAMBDA = 0.25
+STRONG_SCALE = 0.05
 SAMPLE_SEED = 20261225
 SCORE_THRESHOLD = 0.001
 NMS_THRESHOLD = 0.5
@@ -177,7 +178,15 @@ def main():
     random.Random(SAMPLE_SEED).shuffle(image_ids)
     image_ids = image_ids[:args.max_images]
     assert image_ids
-    names = ["baseline", "objectness_control", "dlqc_last2", "dlqc_last3"]
+    names = [
+    "baseline",
+    "objectness_control",
+    "dlqc_last2",
+    "dlqc_last3",
+    "dlqc_last3_full",
+    "dlqc_last3_exp",
+    "objectness_plus_dlqc_exp",
+]
     predictions = {name: [] for name in names}
     rows_all, rows_selected = [], []
     qualities, objectness_list, previous_qualities = [], [], []
@@ -209,10 +218,18 @@ def main():
         obj = outputs["debug_info"]["dino_objectness_weight"][0].detach().cpu().reshape(-1)
         assert obj.shape == scores.shape and torch.isfinite(obj).all()
         assert bool(((obj >= 0) & (obj <= 1)).all())
-        rankings = {"baseline": scores,
-                    "objectness_control": scores * (1 - LAMBDA + LAMBDA * obj),
-                    "dlqc_last2": scores * (1 - LAMBDA + LAMBDA * q1),
-                    "dlqc_last3": scores * (1 - LAMBDA + LAMBDA * q)}
+        objectness_scores = scores * (1 - LAMBDA + LAMBDA * obj)
+        exp_factor = torch.exp(-(1.0 - q) / STRONG_SCALE)
+
+        rankings = {
+            "baseline": scores,
+            "objectness_control": objectness_scores,
+            "dlqc_last2": scores * (1 - LAMBDA + LAMBDA * q1),
+            "dlqc_last3": scores * (1 - LAMBDA + LAMBDA * q),
+            "dlqc_last3_full": scores * q,
+            "dlqc_last3_exp": scores * exp_factor,
+            "objectness_plus_dlqc_exp": objectness_scores * exp_factor,
+        }
         reference = predictions_to_coco(image_id, ids, logits, boxes, size,
                                         SCORE_THRESHOLD, NMS_THRESHOLD, TOPK)
         for name in names:
@@ -248,7 +265,11 @@ def main():
         "shot": args.shot, "seed": args.seed, "checkpoint": str(ckpt_path),
         "visual_prototype": str(vp_path), "text_prototype": str(tp_path),
         "image_ids": image_ids, "num_images": len(image_ids), "sample_seed": SAMPLE_SEED,
-        "classification_output": "zhang", "lambda": LAMBDA, "num_queries": 900,
+        "classification_output": "zhang",
+        "lambda": LAMBDA,
+        "lambda_full": 1.0,
+        "strong_scale": STRONG_SCALE,
+        "num_queries": 900,
         "score_threshold": SCORE_THRESHOLD, "nms_threshold": NMS_THRESHOLD, "topk": TOPK,
         "baseline_identity_passed_for_all_images": True,
         "zero_area_final_boxes": zero_area_boxes,
