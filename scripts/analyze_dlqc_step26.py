@@ -143,6 +143,7 @@ def main():
     parser.add_argument("--image-offset", type=int, default=0)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--output-dir", required=True)
+    parser.add_argument("--primary-only", action="store_true")
     args = parser.parse_args()
     if args.max_images <= 0:
         parser.error("--max-images must be positive")
@@ -201,6 +202,12 @@ def main():
     "dlqc_last3_exp",
     "objectness_plus_dlqc_exp",
 ]
+    if args.primary_only:
+        names = [
+            "baseline",
+            "objectness_control",
+            "dlqc_last3_exp",
+        ]
     predictions = {name: [] for name in names}
     rows_all, rows_selected = [], []
     qualities, objectness_list, previous_qualities = [], [], []
@@ -296,6 +303,8 @@ def main():
         "objectness_all": summarize_values(torch.cat(objectness_list)),
         "candidate_diagnosis_all": conditional_summary(all_rows),
         "candidate_diagnosis_baseline_retained": conditional_summary(selected),
+        "primary_only": args.primary_only,
+        "evaluated_methods": names,
         "metrics": metrics,
         "notes": "No training; subset AP only. Candidate matches allow duplicates and exclude crowd GT; they are not COCO TP/FP. COCOeval uses the original selected images and category IDs."
     }
