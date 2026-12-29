@@ -140,12 +140,19 @@ def main():
     parser.add_argument("--shot", type=int, choices=[1, 2, 5, 10], required=True)
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--max-images", type=int, default=5)
+    parser.add_argument("--image-offset", type=int, default=0)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--output-dir", required=True)
     args = parser.parse_args()
     if args.max_images <= 0:
         parser.error("--max-images must be positive")
-    out_dir = Path(args.output_dir).resolve() / f"n{args.max_images}_{args.shot}shot_seed{args.seed}"
+    if args.image_offset < 0:
+       parser.error("--image-offset must be non-negative")
+
+    out_dir = Path(args.output_dir).resolve() / (
+        f"offset{args.image_offset}_n{args.max_images}_"
+        f"{args.shot}shot_seed{args.seed}"
+     )
     # No overwrite, even if the run is interrupted.
     out_dir.mkdir(parents=True, exist_ok=False)
     folder = ROOT / f"outputs/ztfd_{args.shot}shot_seed{args.seed}_seedfixed/zentropy_z5"
@@ -176,8 +183,15 @@ def main():
     coco = COCO(str(coco_root / "annotations/novel_val.json"))
     image_ids = sorted(coco.getImgIds())
     random.Random(SAMPLE_SEED).shuffle(image_ids)
-    image_ids = image_ids[:args.max_images]
-    assert image_ids
+
+    start = args.image_offset
+    end = start + args.max_images
+
+    assert end <= len(image_ids), "Requested image range exceeds dataset size"
+
+    image_ids = image_ids[start:end]
+
+    assert len(image_ids) == args.max_images
     names = [
     "baseline",
     "objectness_control",
@@ -264,7 +278,10 @@ def main():
         "git_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
         "shot": args.shot, "seed": args.seed, "checkpoint": str(ckpt_path),
         "visual_prototype": str(vp_path), "text_prototype": str(tp_path),
-        "image_ids": image_ids, "num_images": len(image_ids), "sample_seed": SAMPLE_SEED,
+        "image_ids": image_ids,
+        "num_images": len(image_ids),
+        "sample_seed": SAMPLE_SEED,
+        "image_offset": args.image_offset,
         "classification_output": "zhang",
         "lambda": LAMBDA,
         "lambda_full": 1.0,
